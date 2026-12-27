@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-quality:
+    name: Python Lint, Types & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup uv (Python 3.12)
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Sync locked dev environment
+        run: uv sync --locked --extra ml --extra scraping --dev
+
+      - name: Ruff lint
+        run: uv run ruff check .
+
+      - name: Ruff format check
+        run: uv run ruff format --check .
+
+      - name: Mypy strict type check
+        run: uv run mypy packages tests
+
+      - name: Unit tests (nba_core)
+        run: uv run pytest tests/nba_core -v
+
+      - name: Verify zero unsafe deserialization calls in packages/
+        run: |
+          if grep -rnE 'pickle\.loads|cloudpickle|\bdill\b' packages/; then
+            echo "::error::Forbidden unsafe deserialization reference found in packages/."
+            exit 1
+          fi
+          echo "OK: no unsafe deserialization calls found in packages/."
+
+  docker-validate:
+    name: Validate Base Docker Image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build docker/base.Dockerfile
+        run: docker build -f docker/base.Dockerfile -t nba-core-base:ci .
+
+      - name: Verify non-root UID, import, and clean build context
+        run: |
+          CONTAINER_UID="$(docker run --rm nba-core-base:ci id -u)"
+          echo "Container UID: ${CONTAINER_UID}"
+          test "${CONTAINER_UID}" -ne 0
+          docker run --rm nba-core-base:ci sh -c 'python -c "import nba_core; print(nba_core.__version__)" && test ! -d .git && test ! -d _legacy'
+
+  web-build:
+    name: Web SPA Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        if: hashFiles('apps/web/package.json') != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install dependencies and build SPA
+        if: hashFiles('apps/web/package.json') != ''
+        working-directory: apps/web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Skip notice (apps/web not present yet)
+        if: hashFiles('apps/web/package.json') == ''
+        run: echo "apps/web/package.json not found; skipping SPA build until Phase 5."
