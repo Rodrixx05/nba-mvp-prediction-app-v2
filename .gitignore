@@ -1,0 +1,151 @@
+# ==============================================================================
+# Secrets, Credentials & Local Environment (NEVER COMMIT)
+# ==============================================================================
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.jks
+*.htpasswd
+.htpasswd
+*credentials*.json
+*service-account*.json
+*service_account*.json
+service-account*.json
+google-services.json
+GoogleService-Info.plist
+application_default_credentials.json
+secrets/
+credentials/
+
+# ==============================================================================
+# Local-Only Reshake Artifacts, Legacy Repos & Agent Workspace
+# ==============================================================================
+_legacy/
+.agents/
+audit-*.md
+CONTEXT_RESHAKE.md
+PRINCIPIOS_GENERALES.md
+SPEC_AGENTES_SKILLS.md
+
+# ==============================================================================
+# Python / uv / Tooling / Testing
+# ==============================================================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+.venv/
+venv/
+ENV/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+*.cover
+.hypothesis/
+
+# ==============================================================================
+# Notebooks (Jupyter / Marimo)
+# ==============================================================================
+.ipynb_checkpoints/
+*/.ipynb_checkpoints/*
+__marimo__/
+
+# ==============================================================================
+# Frontend (Node.js / TypeScript / Vite / React / Firebase Hosting)
+# ==============================================================================
+node_modules/
+apps/web/dist/
+apps/web/.vite/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.tsbuildinfo
+.firebase/
+firebase-debug.log
+firebase-debug.*.log
+firestore-debug.log
+ui-debug.log
+pubsub-debug.log
+
+# ==============================================================================
+# Infrastructure as Code (Terraform / OpenTofu)
+# ==============================================================================
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+*.tfplan
+
+# ==============================================================================
+# Local Data Snapshots, Database Dumps & Binary Model Artifacts
+# ==============================================================================
+*.sql
+!sql/**/*.sql
+*.dump
+*.sqlite
+*.sqlite3
+*.db
+*.pkl
+*.pickle
+*.joblib
+*.parquet
+*.ubj
+*.skops
+*.h5
+data/raw/
+data/processed/
+artifacts/
+
+# ==============================================================================
+# OS, Editors & IDEs
+# ==============================================================================
+.DS_Store
+Thumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.vscode/
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+*~
+*.log
