@@ -1,0 +1,65 @@
+# ==============================================================================
+# Version Control, CI/CD & Agent Metadata
+# ==============================================================================
+.git/
+.github/
+.agents/
+
+# ==============================================================================
+# Legacy Archives & Local Reshake Docs
+# ==============================================================================
+_legacy/
+audit-*.md
+CONTEXT_RESHAKE.md
+PRINCIPIOS_GENERALES.md
+SPEC_AGENTES_SKILLS.md
+
+# ==============================================================================
+# Secrets, Keys & Credentials (NEVER ENTER BUILD CONTEXT)
+# ==============================================================================
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.jks
+*.htpasswd
+.htpasswd
+*credentials*.json
+*service-account*.json
+*service_account*.json
+service-account*.json
+google-services.json
+GoogleService-Info.plist
+application_default_credentials.json
+secrets/
+credentials/
+
+# ==============================================================================
+# Python Environments, Caches & Local Artifacts
+# ==============================================================================
+.venv/
+**/__pycache__/
+**/*.py[cod]
+**/*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ==============================================================================
+# Non-Runtime Monorepo Directories & Binary Data
+# ==============================================================================
+notebooks/
+infra/
+tests/
+apps/web/node_modules/
+apps/web/dist/
+*.sql
+*.pkl
+*.parquet
+.DS_Store
+Thumbs.db

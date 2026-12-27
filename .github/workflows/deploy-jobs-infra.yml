@@ -1,0 +1,192 @@
+name: Deploy Jobs & Infra
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "jobs/**"
+      - "packages/nba_core/**"
+      - "docker/job.Dockerfile"
+      - "infra/**"
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GCP_PROJECT_ID: nba-mvp-prediction-app-v2
+  GCP_REGION: us-east1
+  REGISTRY_PREFIX: us-east1-docker.pkg.dev/nba-mvp-prediction-app-v2/nba-mvp
+
+jobs:
+  detect-changes:
+    name: Detect Changed Components
+    if: github.repository == 'Rodrixx05/nba-mvp-prediction-app-v2' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      infra_changed: ${{ steps.filter.outputs.infra_changed }}
+      jobs_changed: ${{ steps.filter.outputs.jobs_changed }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Evaluate changed paths
+        id: filter
+        run: |
+          if git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            CHANGED="$(git diff --name-only HEAD~1 HEAD)"
+          else
+            CHANGED="$(git ls-files)"
+          fi
+          echo "Changed files:"
+          echo "${CHANGED}"
+
+          if echo "${CHANGED}" | grep -qE '^infra/'; then
+            echo "infra_changed=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "infra_changed=false" >> "${GITHUB_OUTPUT}"
+          fi
+
+          if echo "${CHANGED}" | grep -qE '^(jobs/|packages/nba_core/|docker/job\.Dockerfile$)'; then
+            echo "jobs_changed=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "jobs_changed=false" >> "${GITHUB_OUTPUT}"
+          fi
+
+  terraform:
+    name: Terraform Validate, Plan & Apply
+    needs: detect-changes
+    if: github.repository == 'Rodrixx05/nba-mvp-prediction-app-v2' && github.ref == 'refs/heads/main' && needs.detect-changes.outputs.infra_changed == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Skip notice (WIF vars or infra/*.tf not provisioned yet)
+        if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER == '' || vars.GCP_DEPLOY_SERVICE_ACCOUNT == '' || hashFiles('infra/*.tf') == ''
+        working-directory: .
+        run: |
+          if [ -z "${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}" ] || [ -z "${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}" ]; then
+            echo "Skipping Terraform deploy: WIF repository variables (GCP_WORKLOAD_IDENTITY_PROVIDER / GCP_DEPLOY_SERVICE_ACCOUNT) are not configured yet (Phase 3)."
+          fi
+          if ! compgen -G "infra/*.tf" > /dev/null; then
+            echo "Skipping Terraform deploy: no infra/*.tf files exist yet (Phase 3)."
+          fi
+
+      - name: Authenticate to GCP via Workload Identity Federation (OIDC)
+        if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.GCP_DEPLOY_SERVICE_ACCOUNT != '' && hashFiles('infra/*.tf') != ''
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - name: Setup Terraform
+        if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.GCP_DEPLOY_SERVICE_ACCOUNT != '' && hashFiles('infra/*.tf') != ''
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Terraform init
+        if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.GCP_DEPLOY_SERVICE_ACCOUNT != '' && hashFiles('infra/*.tf') != ''
+        run: terraform init -input=false
+
+      - name: Terraform validate
+        if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.GCP_DEPLOY_SERVICE_ACCOUNT != '' && hashFiles('infra/*.tf') != ''
+        run: terraform validate
+
+      - name: Terraform plan
+        if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.GCP_DEPLOY_SERVICE_ACCOUNT != '' && hashFiles('infra/*.tf') != ''
+        run: terraform plan -input=false -out=tfplan
+
+      - name: Terraform apply
+        if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.GCP_DEPLOY_SERVICE_ACCOUNT != '' && hashFiles('infra/*.tf') != ''
+        run: terraform apply -input=false -auto-approve tfplan
+
+  deploy-jobs:
+    name: Build & Update Cloud Run Job (${{ matrix.job_name }})
+    needs:
+      - detect-changes
+      - terraform
+    if: always() && github.repository == 'Rodrixx05/nba-mvp-prediction-app-v2' && github.ref == 'refs/heads/main' && needs.detect-changes.outputs.jobs_changed == 'true' && (needs.terraform.result == 'success' || needs.terraform.result == 'skipped')
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - job_name: daily-pipeline
+            job_dir: jobs/daily_pipeline
+            job_module: daily_pipeline.main
+            service_account: nba-etl-sa@nba-mvp-prediction-app-v2.iam.gserviceaccount.com
+          - job_name: annual-retrain
+            job_dir: jobs/annual_retrain
+            job_module: annual_retrain.main
+            service_account: nba-retrain-sa@nba-mvp-prediction-app-v2.iam.gserviceaccount.com
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check target job directory
+        id: check_target
+        run: |
+          if [ -d "${{ matrix.job_dir }}" ]; then
+            echo "exists=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "exists=false" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Skip notice (WIF vars or job directory not provisioned yet)
+        if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER == '' || vars.GCP_DEPLOY_SERVICE_ACCOUNT == '' || steps.check_target.outputs.exists != 'true'
+        run: |
+          if [ -z "${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}" ] || [ -z "${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}" ]; then
+            echo "Skipping ${{ matrix.job_name }} deploy: WIF repository variables (GCP_WORKLOAD_IDENTITY_PROVIDER / GCP_DEPLOY_SERVICE_ACCOUNT) are not configured yet (Phase 3)."
+          fi
+          if [ "${{ steps.check_target.outputs.exists }}" != "true" ]; then
+            echo "Skipping ${{ matrix.job_name }} deploy: ${{ matrix.job_dir }} does not exist yet (Phase 4)."
+          fi
+
+      - name: Authenticate to GCP via Workload Identity Federation (OIDC)
+        if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.GCP_DEPLOY_SERVICE_ACCOUNT != '' && steps.check_target.outputs.exists == 'true'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - name: Setup gcloud CLI
+        if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.GCP_DEPLOY_SERVICE_ACCOUNT != '' && steps.check_target.outputs.exists == 'true'
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Artifact Registry authentication
+        if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.GCP_DEPLOY_SERVICE_ACCOUNT != '' && steps.check_target.outputs.exists == 'true'
+        run: gcloud auth configure-docker us-east1-docker.pkg.dev --quiet
+
+      - name: Build and push ${{ matrix.job_name }} image
+        if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.GCP_DEPLOY_SERVICE_ACCOUNT != '' && steps.check_target.outputs.exists == 'true'
+        run: |
+          IMAGE_TAG="${REGISTRY_PREFIX}/${{ matrix.job_name }}:${GITHUB_SHA}"
+          docker build \
+            -f docker/job.Dockerfile \
+            --build-arg JOB_DIR="${{ matrix.job_dir }}" \
+            --build-arg JOB_MODULE="${{ matrix.job_module }}" \
+            -t "${IMAGE_TAG}" \
+            .
+          docker push "${IMAGE_TAG}"
+
+      - name: Update Cloud Run Job ${{ matrix.job_name }} (us-east1)
+        if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.GCP_DEPLOY_SERVICE_ACCOUNT != '' && steps.check_target.outputs.exists == 'true'
+        run: |
+          IMAGE_TAG="${REGISTRY_PREFIX}/${{ matrix.job_name }}:${GITHUB_SHA}"
+          gcloud run jobs update "${{ matrix.job_name }}" \
+            --project="${GCP_PROJECT_ID}" \
+            --region="${GCP_REGION}" \
+            --image="${IMAGE_TAG}" \
+            --service-account="${{ matrix.service_account }}" \
+            --labels="app=nba-mvp,env=prod" \
+            --quiet
