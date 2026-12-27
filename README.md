@@ -43,7 +43,7 @@ Version 2 consolidates the legacy multi-repo VM setup into a single **scale-to-z
 Install the locked development environment (Python `3.12` + `ruff`, `mypy`, `pytest`):
 
 ```bash
-uv sync --locked --dev
+uv sync --locked --extra ml --extra scraping --dev
 ```
 
 Run static checks and offline unit tests:
@@ -60,7 +60,7 @@ uv run pytest tests/nba_core -v --cov=packages/nba_core
 Launch the reactive local workbench over `packages/nba_core` without Google Colab or Drive:
 
 ```bash
-uv run --extra notebooks marimo edit notebooks/01_nba_core_workbench.py
+uv run --extra ml --extra scraping --extra notebooks marimo edit notebooks/01_nba_core_workbench.py
 ```
 
 ### Hardened Docker Base Validation

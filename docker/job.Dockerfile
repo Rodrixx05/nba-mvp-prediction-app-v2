@@ -15,12 +15,12 @@ WORKDIR /app
 # Copy lockfile and project metadata first for layer caching
 COPY pyproject.toml uv.lock README.md ./
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-dev --extra gcp --no-install-project
+    uv sync --locked --no-dev --extra gcp --extra ml --extra scraping --no-install-project
 
-# Copy shared domain package and install with GCP extras non-editably
+# Copy shared domain package and install with GCP, ML, and scraping extras non-editably
 COPY packages/nba_core ./packages/nba_core
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-dev --extra gcp --no-editable
+    uv sync --locked --no-dev --extra gcp --extra ml --extra scraping --no-editable
 
 # ------------------------------------------------------------------------------
 FROM python:3.12-slim AS runtime

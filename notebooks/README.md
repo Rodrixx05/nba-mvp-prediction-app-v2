@@ -5,13 +5,13 @@ Reactive local workbench powered by [Marimo](https://marimo.io/) and `uv` (`Pyth
 ## Quick start
 
 ```bash
-uv run --extra notebooks marimo edit notebooks/01_nba_core_workbench.py
+uv run --extra ml --extra scraping --extra notebooks marimo edit notebooks/01_nba_core_workbench.py
 ```
 
 Or run read-only as a local app:
 
 ```bash
-uv run --extra notebooks marimo run notebooks/01_nba_core_workbench.py
+uv run --extra ml --extra scraping --extra notebooks marimo run notebooks/01_nba_core_workbench.py
 ```
 
 ## Notes

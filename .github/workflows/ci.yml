@@ -28,7 +28,7 @@ jobs:
           enable-cache: true
 
       - name: Sync locked dev environment
-        run: uv sync --locked --dev
+        run: uv sync --locked --extra ml --extra scraping --dev
 
       - name: Ruff lint
         run: uv run ruff check .
